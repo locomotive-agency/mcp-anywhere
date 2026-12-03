@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 
 from mcp_anywhere.config import Config
 from mcp_anywhere.container.manager import ContainerManager
+from mcp_anywhere.core.middleware import MountedListTimeoutMiddleware
 from mcp_anywhere.core.tool_cache import tool_list_cache
 from mcp_anywhere.database import MCPServer
 from mcp_anywhere.logging_config import get_logger
@@ -322,6 +323,7 @@ class MCPManager:
 
         # Create FastMCP proxy for the server
         proxy = FastMCP.as_proxy(proxy_config)
+        proxy.add_middleware(MountedListTimeoutMiddleware(Config.MOUNTED_LIST_TIMEOUT))
 
         # Mount with 8-character prefix
         prefix = server_config.id

@@ -3,12 +3,22 @@
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from contextvars import ContextVar
 from typing import Any
 
 from mcp_anywhere.config import Config
 from mcp_anywhere.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+# Set while a listing is being produced if a mounted server missed its deadline and
+# was left out, so the partial catalogue is served once but never held for the TTL.
+_listing_degraded: ContextVar[bool] = ContextVar("listing_degraded", default=False)
+
+
+def mark_listing_degraded() -> None:
+    """Record that the listing in progress left out a server that did not answer."""
+    _listing_degraded.set(True)
 
 
 class ToolListCache:
@@ -88,7 +98,13 @@ class ToolListCache:
                 return cached
 
             self._misses += 1
-            value = await produce()
+            token = _listing_degraded.set(False)
+            try:
+                value = await produce()
+                if _listing_degraded.get():
+                    return value
+            finally:
+                _listing_degraded.reset(token)
             self._value = value
             self._expires_at = self._now() + self._ttl
             return value
