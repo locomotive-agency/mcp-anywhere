@@ -9,17 +9,52 @@ References:
 
 """
 
+import asyncio
 from typing import Any
 
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from sqlalchemy import select
 
 from mcp_anywhere.auth.models import UserToolPermission
-from mcp_anywhere.core.tool_cache import tool_list_cache
+from mcp_anywhere.core.tool_cache import mark_listing_degraded, tool_list_cache
 from mcp_anywhere.database import MCPServerTool, get_async_session
 from mcp_anywhere.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+class MountedListTimeoutMiddleware(Middleware):
+    """Bounds how long a mounted server may take to answer a listing.
+
+    The router lists every mounted server in turn and skips one that raises, so a
+    server that misses the deadline drops out of that listing instead of hanging it
+    for every client.
+    """
+
+    def __init__(self, timeout: float) -> None:
+        """Give each listing ``timeout`` seconds; 0 or less means no deadline."""
+        self._timeout = timeout if timeout > 0 else None
+
+    async def _bounded(self, context: MiddlewareContext, call_next):
+        try:
+            return await asyncio.wait_for(call_next(context), self._timeout)
+        except TimeoutError as exc:
+            mark_listing_degraded()
+            raise TimeoutError(
+                f"{context.method} did not answer within {self._timeout:g}s"
+            ) from exc
+
+    async def on_list_tools(self, context: MiddlewareContext, call_next):
+        return await self._bounded(context, call_next)
+
+    async def on_list_resources(self, context: MiddlewareContext, call_next):
+        return await self._bounded(context, call_next)
+
+    async def on_list_resource_templates(self, context: MiddlewareContext, call_next):
+        return await self._bounded(context, call_next)
+
+    async def on_list_prompts(self, context: MiddlewareContext, call_next):
+        return await self._bounded(context, call_next)
 
 
 class ToolFilterMiddleware(Middleware):

@@ -95,6 +95,11 @@ class Config:
     # the default because a small gateway gains nothing and a cache nobody asked for
     # only risks a stale catalogue.
     TOOL_LIST_CACHE_TTL = float(os.environ.get("TOOL_LIST_CACHE_TTL", "0"))
+    # Seconds a mounted server gets to answer a tools/resources/prompts listing. A
+    # listing asks every mounted server in turn, so one that stops answering would
+    # otherwise hang every client's listing; past this deadline it is left out. 0
+    # disables the deadline.
+    MOUNTED_LIST_TIMEOUT = float(os.environ.get("MOUNTED_LIST_TIMEOUT", "10"))
     GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN")
 
     # Claude settings
